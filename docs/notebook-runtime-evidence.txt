@@ -1,0 +1,8 @@
+Requirement already satisfied: numpy in /usr/local/lib/python3.13/dist-packages (from rdkit) (2.4.6)
+
+Successfully installed rdkit-2026.9.3
+
+Requirement already satisfied: torch<4.0,>=2.1.0 in /usr/local/lib/python3.13/dist-packages (from lightning) (2.14.1+cu130)
+
+Requirement already satisfied: numpy>1.20.0 in /usr/local/lib/python3.13/dist-packages (from torchmetrics<3.0,>0.7.0->lightning) (2.4.6)
+

@@ -1,0 +1,30 @@
+# Environment and dependencies
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+.next/
+*.tsbuildinfo
+
+# Logs
+logs/*
+!logs/README.md
+
+# Local data
+data/*
+!data/README.md
+
+# Model files
+*.ckpt
+*.pt
+*.pth
+
+# Required model artifacts
+!artifacts/GraphGAN_best.ckpt
+!artifacts/NP_score.pkl.gz
+!artifacts/SA_score.pkl.gz
+!artifacts/smiles.txt
+!artifacts/README.md

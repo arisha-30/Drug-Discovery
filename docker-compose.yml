@@ -1,0 +1,54 @@
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DEVICE: ${DEVICE:-cpu}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      ARTIFACT_DIR: /artifacts
+      DATA_DIR: /data
+      TRAINING_HISTORY: ${TRAINING_HISTORY:-/logs/metrics.csv}
+      ROOT_PATH: /api
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-2}
+    volumes:
+      - ./artifacts:/artifacts:ro
+      - ./logs:/logs:ro
+      - results:/data
+    expose:
+      - "8000"
+    mem_limit: 4g
+    cpus: 2
+    security_opt:
+      - no-new-privileges:true
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8000
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+  caddy:
+    image: caddy:2.10.0-alpine
+    profiles: [production]
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      RESEARCH_USER: ${RESEARCH_USER:-researcher}
+      RESEARCH_PASSWORD_HASH: ${RESEARCH_PASSWORD_HASH:-}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [frontend, backend]
+volumes:
+  results:
+  caddy_data:
+  caddy_config:

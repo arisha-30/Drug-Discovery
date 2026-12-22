@@ -1,0 +1,104 @@
+absl-py==2.5.1
+    # via tensorboard
+annotated-types==0.8.0
+    # via pydantic
+anyio==4.16.0
+    # via
+    #   httpx
+    #   starlette
+certifi==2026.11.20
+    # via
+    #   httpcore
+    #   httpx
+click==8.5.1
+    # via uvicorn
+fastapi==0.115.12
+    # via -r outputs/molecular-studio/backend/requirements.txt
+filelock==4.6.1
+    # via torch
+fsspec==2026.9.0
+    # via torch
+grpcio==1.86.1
+    # via tensorboard
+h11==0.16.0
+    # via
+    #   httpcore
+    #   uvicorn
+httpcore==1.0.9
+    # via httpx
+httpx==0.28.1
+    # via -r outputs/molecular-studio/backend/requirements.txt
+idna==3.22
+    # via
+    #   anyio
+    #   httpx
+iniconfig==2.3.1
+    # via pytest
+jinja2==3.1.6
+    # via torch
+markdown==3.11.4
+    # via tensorboard
+markupsafe==3.0.4
+    # via
+    #   jinja2
+    #   werkzeug
+mpmath==1.3.0
+    # via sympy
+networkx==3.7
+    # via torch
+numpy==2.4.6
+    # via
+    #   -r outputs/molecular-studio/backend/requirements.txt
+    #   rdkit
+    #   tensorboard
+packaging==26.4
+    # via
+    #   pytest
+    #   tensorboard
+pillow==13.0.0
+    # via rdkit
+pluggy==1.7.0
+    # via pytest
+protobuf==7.37.0
+    # via tensorboard
+pydantic==2.11.4
+    # via
+    #   -r outputs/molecular-studio/backend/requirements.txt
+    #   fastapi
+pydantic-core==2.33.2
+    # via pydantic
+pytest==8.3.5
+    # via -r outputs/molecular-studio/backend/requirements.txt
+rdkit==2026.9.3
+    # via -r outputs/molecular-studio/backend/requirements.txt
+setuptools==84.2.1
+    # via
+    #   tensorboard
+    #   torch
+six==1.17.0
+    # via tensorboard
+starlette==0.46.2
+    # via fastapi
+sympy==1.14.0
+    # via torch
+tensorboard==2.19.0
+    # via -r outputs/molecular-studio/backend/requirements.txt
+tensorboard-data-server==0.7.2
+    # via tensorboard
+torch==2.14.1+cpu
+    # via -r outputs/molecular-studio/backend/requirements.txt
+typing-extensions==4.16.0
+    # via
+    #   anyio
+    #   fastapi
+    #   grpcio
+    #   pydantic
+    #   pydantic-core
+    #   torch
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via pydantic
+uvicorn==0.34.2
+    # via -r outputs/molecular-studio/backend/requirements.txt
+werkzeug==3.1.9
+    # via tensorboard
