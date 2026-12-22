@@ -1,115 +1,377 @@
-# Molecular Studio
+# Molecular Studio — AI-Based Molecular Graph Generation for Drug Discovery
 
-A standalone Next.js + FastAPI research application for **Small Molecular Graph Generation for Drug Discovery**. All model inference and scientific calculations run in Python (PyTorch/RDKit). No demo results, substitute model, training run, or fabricated history are included.
+Molecular Studio is a full-stack research application for generating and analyzing small molecular structures using a trained **Graph Generative Adversarial Network (GraphGAN)**. It combines a Next.js frontend with a Python/FastAPI backend, PyTorch model inference, and RDKit-based molecular analysis.
 
-## Current artifact status
+The application provides an interactive environment for exploring generated molecules, inspecting molecular graphs and properties, evaluating generation quality, and exporting research results.
 
-The existing local notebook was inspected in full before implementation. Its source code is preserved in `docs/notebook-code.txt`, with source URL, notebook metadata and SHA-256 in `docs/provenance.json`. The live Colab URL was not retrievable; the local copy has not been independently verified against its current cloud revision.
+> Research use only. Generated molecules are computational research outputs, not approved medicines or experimentally validated drug candidates.
 
-The notebook's saved install output records PyTorch **2.14.1+cu130**, RDKit **2026.9.3**, and NumPy **2.4.6** under Python 3.13. Scientific-library pins match those versions, with the CPU PyTorch build used for the default deployment. This standalone deployment uses Python 3.12; exact equivalence across the notebook's CUDA/Python environment and this CPU environment remains unverified without the checkpoint and fixed-latent checks. The relevant saved output is preserved in `docs/notebook-runtime-evidence.txt`.
+## Project Objective
 
-**Not supplied:** `GraphGAN_best.ckpt`, original `SMILES`, `SA_score.pkl.gz`, `NP_score.pkl.gz`, and CSV/TensorBoard training logs. The UI and API work in this state, but generation stays disabled. Add artifacts as described in `artifacts/README.md` and logs as described in `logs/README.md`. No trained-checkpoint equivalence claim is made until the checkpoint test passes.
+Conventional drug discovery involves exploring a large chemical search space to identify potentially useful molecular structures. Molecular Studio demonstrates how generative machine learning can support this early research stage by generating candidate molecular graphs and evaluating computational properties.
 
-## Start with Docker
+The web application integrates the model architecture and scientific calculations extracted from the original research notebook. Inference uses the supplied trained checkpoint; it does not train a new model during application use.
 
-Requirements: Docker Engine/Desktop with Compose v2, a Docker-capable machine and network access for the initial dependency build. The default image is CPU-only.
+## Key Features
 
-```sh
-cp .env.example .env
-# Add original resources under artifacts/ and optional logs under logs/.
-docker compose up --build -d
-docker compose logs -f backend
+- **AI-based molecule generation:** Generate small molecular graphs using a trained GraphGAN checkpoint.
+- **Interactive molecular visualization:** Explore molecular structures, atoms, bonds, disconnected components and original graph tensors.
+- **SMILES representation:** View generated molecular structures as canonical SMILES strings.
+- **Molecular property analysis:** Calculate QED, logP, molecular weight, synthetic accessibility, natural product scores and the original notebook's drug-candidate heuristic.
+- **Generation analytics:** Evaluate validity, connected validity, uniqueness and reference-relative novelty, and inspect property distributions.
+- **Controlled generation:** Configure output count, random seed, attempt limit, timeout and selection mode.
+- **Job management:** Track generation progress, cancel running jobs and revisit saved generation results.
+- **Research exports:** Download JSON, CSV, SDF and SVG/PNG molecular structure files.
+- **Training history:** Display original CSV or TensorBoard training metrics when corresponding logs are supplied.
+- **Model status:** Inspect loaded resources, inference device, readiness and checkpoint identity.
+- **Deployment support:** Run locally or with Docker Compose; CPU inference is the default container configuration.
+
+## Technology Stack
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | Next.js, React.js, TypeScript, Tailwind CSS |
+| Backend | Python 3.12, FastAPI, Uvicorn, Pydantic |
+| Machine learning | PyTorch, GraphGAN |
+| Cheminformatics | RDKit, SMILES |
+| Numerical computing | NumPy |
+| Molecular graph visualization | Cytoscape.js |
+| Analytical charts | Recharts |
+| Training history | TensorBoard, CSV |
+| Data storage | Persistent JSON job snapshots |
+| Testing | Pytest, HTTPX, TypeScript type checking |
+| Deployment | Docker, Docker Compose, Caddy |
+
+Frontend and backend dependency versions are specified in [frontend/package.json](frontend/package.json), [backend/requirements.txt](backend/requirements.txt) and their lock files.
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    U[Researcher] --> UI[Next.js Research Interface]
+    UI <-->|REST API / JSON| API[FastAPI Backend]
+    API --> ML[PyTorch GraphGAN Inference]
+    CK[(Trained Checkpoint)] --> ML
+    ML --> MC[RDKit Molecular Conversion]
+    MC --> EV[Molecular Evaluation and Analytics]
+    REF[(Reference SMILES and Scoring Resources)] --> EV
+    EV --> API
+    API <--> DB[(JSON Job History)]
+    API --> EX[Research Exports]
+    API --> UI
 ```
 
-PowerShell uses `Copy-Item .env.example .env`. Open http://localhost:3000 and select **Model status**. Without a checkpoint, an operationally healthy backend returns readiness HTTP 503 and generation HTTP 503, with recovery instructions. The frontend still starts because Compose checks operational health, not checkpoint readiness.
+All model inference and chemistry calculations take place in Python. The frontend handles interaction, visualization and communication with the API.
 
-- API documentation: http://localhost:3000/api/docs
-- Operational health: http://localhost:3000/api/health
-- Inference readiness: http://localhost:3000/api/readiness
-- After adding/replacing artifacts: `docker compose restart backend`.
-- Results persist in the `results` Docker volume; stopping/restarting containers retains them. Do not use `down -v` unless intentionally deleting stored runs.
+## GraphGAN Methodology
 
-## Local development
+A GraphGAN generates molecules as graphs, where nodes represent atoms and edges represent chemical bonds.
 
-Use Python 3.12 and Node.js 22+ (Node 26 was used for the local frontend build). From the repository root:
+- **Generator:** Produces molecular adjacency and atom-feature probabilities from a random latent input.
+- **Discriminator:** During model training, distinguishes real molecular graphs from generated ones. The original architecture is retained; the application does not use the discriminator to invent molecular property scores.
+- **Inference:** Loads the existing trained weights and runs the generator in evaluation mode without retraining.
+- **Graph conversion:** Converts predicted probabilities to discrete atom and bond representations and uses RDKit to construct and sanitize molecules.
 
-```sh
+### Model Configuration
+
+| Parameter | Value |
+| --- | --- |
+| Latent input dimension | 169 |
+| Maximum atom slots | 9 |
+| Atom channels | Carbon, Nitrogen, Oxygen, Fluorine, Padding |
+| Bond channels | Single, Double, Triple, Aromatic, No bond |
+| Adjacency probability tensor | 5 × 9 × 9 |
+| Atom-feature probability tensor | 9 × 5 |
+
+### Molecular Generation Workflow
+
+```mermaid
+flowchart TD
+    A[Sample a latent vector] --> B[Trained GraphGAN generator]
+    B --> C[Atom and bond probability tensors]
+    C --> D[Discretize predictions and build molecular graph]
+    D --> E[RDKit sanitization and validation]
+    E --> F{Nonempty valid molecule?}
+    F -->|Yes| G[Calculate molecular properties]
+    G --> H[Visualize and analyze results]
+    H --> I[Save or export results]
+    F -->|No| J[Record unsuccessful attempt]
+```
+
+The engine exposes two selection modes:
+
+- **All-valid:** Retains all nonempty sanitized structures, including duplicate and disconnected outputs.
+- **Notebook-gallery:** Applies the original notebook's reference-membership and unique-selection rules. The original edge case involving empty accepted structures is recorded separately rather than illustrated as a valid molecule.
+
+Display filters do not change the underlying generation analytics. Molecular scoring and visualization are separate from the generator's acceptance criteria.
+
+## Molecular Evaluation Metrics
+
+| Metric | Meaning |
+| --- | --- |
+| Validity | Proportion of attempted samples that produce nonempty, sanitized molecules. |
+| Connected validity | Proportion of attempts meeting the notebook's connected-validity predicate. |
+| Uniqueness | Distinct canonical SMILES divided by the number of valid attempts. |
+| Novelty | Proportion of valid results absent from the exact supplied reference SMILES strings. |
+| QED | A computational estimate of drug-likeness, from 0 to 1. |
+| logP | Calculated octanol/water partition coefficient; not measured solubility. |
+| Molecular weight | Calculated average molecular weight in g/mol. |
+| SA score | Synthetic accessibility estimate; lower values indicate easier predicted synthesis. |
+| NP score | Original notebook's natural-product-likeness score. |
+| Drug-candidate score | Original notebook heuristic combining calculated properties and novelty; not a probability of therapeutic success. |
+
+Missing or undefined metrics are represented as unavailable rather than fabricated values. The notebook's original diversity formula is preserved in the source but is not presented as a new-run metric. Historical generator/discriminator losses require actual training logs.
+
+## Trained Model and Artifacts
+
+The required resources are included in the repository's [artifacts directory](artifacts/).
+
+| File | Purpose | Repository status |
+| --- | --- | --- |
+| `GraphGAN_best.ckpt` | Trained GraphGAN checkpoint used for molecule generation | Included |
+| `smiles.txt` | Reference SMILES for novelty and notebook-gallery selection | Included |
+| `SA_score.pkl.gz` | Original synthetic accessibility scoring resource | Included |
+| `NP_score.pkl.gz` | Original natural product scoring resource | Included |
+| Training CSV / TensorBoard event files | Original model training history | Not included |
+
+The backend checks checkpoint keys and tensor shapes and uses restricted PyTorch weights-only loading. The original scoring resources use Python pickle and must only be replaced with trusted files from the research project.
+
+Artifact availability does not by itself guarantee successful loading or scientific equivalence. Check **Model status** after startup. If any resource is replaced, restart the backend. Resource hashes are recorded with generation metadata.
+
+The notebook source and its provenance are preserved in the [docs directory](docs/). The archived notebook source is available in [docs/notebook-code.txt](docs/notebook-code.txt); exact equivalence with the current cloud notebook revision and the trained checkpoint must be verified separately.
+
+## Project Structure
+
+```text
+Drug-Discovery/
+├── artifacts/
+│   ├── GraphGAN_best.ckpt
+│   ├── NP_score.pkl.gz
+│   ├── SA_score.pkl.gz
+│   ├── smiles.txt
+│   └── README.md
+├── backend/
+│   ├── app/
+│   │   ├── main.py          # FastAPI endpoints and generation jobs
+│   │   ├── original.py      # Original model and scientific functions
+│   │   ├── science.py       # Inference, molecular analysis and analytics
+│   │   ├── schemas.py       # Pydantic data contracts
+│   │   └── history.py       # Training history parsing
+│   ├── tests/
+│   ├── requirements.txt
+│   ├── requirements.lock
+│   └── Dockerfile
+├── frontend/
+│   ├── app/
+│   ├── components/
+│   ├── scripts/
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── next.config.ts
+│   └── Dockerfile
+├── data/                    # Local job data (runtime files ignored)
+├── logs/                    # Optional original training logs
+├── docs/                    # Notebook provenance and verification
+├── deploy/                  # Deployment configuration
+├── .env.example
+├── .gitignore
+├── docker-compose.yml
+├── pytest.ini
+└── README.md
+```
+
+## Local Installation
+
+### Prerequisites
+
+- Python 3.12
+- Node.js 22 or later and npm
+- Git
+- A compatible PyTorch runtime and adequate memory
+- An NVIDIA CUDA-compatible environment only if GPU inference is required
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/arisha-30/Drug-Discovery.git
+cd Drug-Discovery
+```
+
+### 2. Start the backend
+
+From the repository root, create and activate the virtual environment.
+
+Windows PowerShell:
+
+```powershell
 python -m venv .venv
-# POSIX: source .venv/bin/activate
-# PowerShell: .\.venv\Scripts\Activate.ps1
-pip install -r backend/requirements.txt
-# Defaults resolve artifact/log/data paths relative to repository root.
-uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r backend/requirements.txt
 ```
 
-In another terminal:
+Linux/macOS:
 
-```sh
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+```
+
+Start FastAPI from the repository root so the default relative artifact, data and log paths resolve correctly:
+
+```bash
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+
+Backend URL: `http://127.0.0.1:8000`
+
+### 3. Start the frontend
+
+Open a second terminal from the repository root.
+
+```bash
 cd frontend
 npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. Next proxies `/api` to `http://127.0.0.1:8000`. `BACKEND_URL` changes the server-side proxy destination and is evaluated at build time in production. `NEXT_PUBLIC_API_URL` changes the browser API base and is also a build-time setting. It must contain only a public address, never a secret. When hosting frontend and backend separately, use an HTTPS backend URL, configure explicit backend `CORS_ORIGINS`, and provide authentication at that backend ingress. Keep the Python service on a real server; static frontend hosting cannot run it.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
 
-Environment options: `ARTIFACT_DIR`, `DATA_DIR`, `TRAINING_HISTORY`, `DEVICE` (`cpu`, `cuda`, or `auto`), `CORS_ORIGINS`, `OMP_NUM_THREADS`, and `ROOT_PATH` (default `/api` for the proxy). Local tools do not automatically load `.env`; set shell variables as needed. Compose reads it automatically.
+The Next.js frontend proxies requests from `/api` to the FastAPI backend by default. Confirm the checkpoint is loaded in the application's Model status section before starting generation.
 
-## Deploy to a Docker-capable server
+### API and Model Status
 
-1. Provision a Linux Docker server and copy this repository there. Put original artifacts and optional logs in their documented directories; never commit them.
-2. Point the domain's A/AAAA DNS records to the server. Permit TCP 80/443 and UDP 443, keep port 8000 private. Port 3000 binds to loopback only.
-3. Set `DOMAIN` and `CORS_ORIGINS=https://your-domain` in `.env`.
-4. Generate a password hash interactively with `docker run --rm -it caddy:2.10.0-alpine caddy hash-password`. Set `RESEARCH_USER` and the returned `RESEARCH_PASSWORD_HASH` in `.env`. Put the hash in single quotes so Compose preserves literal `$` characters. This private research deployment requires authentication for both UI and API.
-5. Run `docker compose --profile production up --build -d`. Caddy obtains and renews HTTPS certificates automatically. Check `docker compose logs caddy backend` and visit your HTTPS domain.
-6. Verify health, readiness, one fixed-seed run, exports, cancellation, and the checkpoint equivalence test before treating the deployment as validated. Back up the results volume and keep original artifact hashes.
+Once both services are running:
 
-This is a single shared research workspace. It has one worker, one active generation job, up to 100 saved jobs, and persistent JSON snapshots. There is no per-user isolation. Do not start multiple Uvicorn workers or replicas against the same store. A multi-tenant deployment needs an authenticated job database, per-user authorization and a queue before scaling.
+| Resource | URL |
+| --- | --- |
+| Web application | http://127.0.0.1:3000 |
+| Swagger API docs | http://127.0.0.1:3000/api/docs |
+| Backend health | http://127.0.0.1:3000/api/health |
+| Inference readiness | http://127.0.0.1:3000/api/readiness |
+| Model and resource status | http://127.0.0.1:3000/api/model-status |
 
-## Scientific behavior and limits
+A healthy backend can still return HTTP 503 for inference readiness if the checkpoint fails to load. Check the model-status response and backend logs rather than assuming that a running API means generation is ready.
 
-- `backend/app/original.py` contains verbatim extracted model classes, mappings, graph conversion and metric formulas. Generator: 169-dimensional Gaussian latent input; 9 slots; C/N/O/F/padding; single/double/triple/aromatic/no-bond channels. Discriminator is retained, and loaded/validated when present in the checkpoint; it is not used to invent generation scores.
-- Weights are loaded strictly once at startup, with `weights_only=True`; inference uses evaluation and inference modes. No retraining, dropout change, architecture replacement, canonicalization before conversion, or post-inference chemistry repair is performed.
-- One-sample inference matches the notebook's actual inference dataset length (one), despite its configured batch size of 50. A per-job NumPy `RandomState` reproduces the notebook's Gaussian sampling algorithm without sharing global RNG state. The job seed resets that stream; it is not equivalent to a notebook training seed after unknown intervening random draws. Exact equivalence is tested on fixed latent tensors, same weights/device/runtime.
-- Argmax, one-hot conversion, adjacency diagonal removal, isolated/padding node removal, bond insertion and sanitization preserve notebook operations. Final-to-raw index mapping and original latent/probability/discrete tensors are returned for valid outputs. Connectivity is read from the actual RDKit molecule before canonical SMILES can reorder atoms.
-- All-valid mode retains every nonempty sanitized output, including duplicate and disconnected molecules. Notebook-gallery mode adds the original reference-membership and unique-selection rules. No connectedness, QED, or drug-score rejection is applied by inference. Display filters and matching exports are separate.
-- Edge case preserved: the notebook's gallery loop rejects `None` but can accept an empty sanitized molecule if the reference excludes the empty string. Gallery mode retains such acceptance in `empty_acceptances` (with tensors) and the accepted count, and explains it in the job message. Empty molecules are not drawn or counted as notebook-valid structures. Their metadata is included in JSON/CSV run exports; an empty SDF has no molecule on which to attach metadata. All-valid mode follows `valid_lambda`, so it rejects empty outputs as its explicit acceptance rule.
-- Attempts are capped at 2,000, accepted count at 100, and duration at 300 seconds. Default: 12 outputs, 500 attempts, 120 seconds. Timeouts/cancellation are cooperative **between samples**; an in-progress PyTorch/RDKit call is not forcibly interrupted. A process watchdog is needed for hard-kill GPU failure isolation.
-- Validity is nonempty sanitized molecules / attempts. Connected validity uses the notebook special predicate (no `*`, no `.`, nonempty) / attempts. Unique ratio is distinct SMILES / valid attempts. Novelty uses exact original string membership / valid attempts. Reference strings are not silently canonicalized. Empty denominators produce null; missing metrics produce null, never zero.
-- Histograms, scatter plots, atom counts and bond totals describe all valid attempts, including duplicates and results not accepted by gallery mode. Charts are not silently changed by gallery display filters. Histogram bins include their exact bounds in API data; NumPy includes the rightmost endpoint in the last bin. Missing values are excluded and counted explicitly. No overlapping-category pie chart is used.
-- QED is drug-likeness. Calculated logP is not measured solubility. The drug-candidate formula is the original heuristic, not a probability of success. Generated structures are research outputs, not validated medicines.
-- Original diversity scoring is preserved in the source but not exposed as a new-run score: it depends on sampling 100 reference entries and would require explicit reference/RNG provenance. Original per-molecule `unique_scores` also remains in source; the dashboard uses the notebook's distinct-count `unique_total_score` definition, not that clipped per-molecule heuristic.
-- CSV logs or one selected TensorBoard file provide real historical curves. No inferred checkpoint marker or reconstructed losses are shown. Notebook output images are not treated as log data.
+## Docker Setup
 
-## Exports and API
+Docker Engine/Desktop with Compose v2 is required. The default backend image uses CPU PyTorch.
 
-- `GET /health`, `/readiness`, `/model-status`, `/definitions`
-- `POST /generate`: `{count, seed?, max_attempts, timeout_seconds, selection}` → job ID
-- `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, `DELETE /jobs/{id}`
-- `GET /jobs/{id}/analytics`, `/jobs/{id}/analytics.csv`
-- `GET /jobs/{id}/molecules/{molecule_id}/structure?format=svg|png`
-- `GET /jobs/{id}/export?format=json|csv|sdf`: supports `connected`, `unique`, `accepted_only`, `qed_min`, `qed_max`, matching display filters
-- `GET /training-history`, `/training-history.csv`
+From the repository root, copy the environment template and start both services:
 
-JSON exports include tensors and metadata. CSV repeats run metadata/definitions per molecule, with one metadata-only row for an empty result. SDF stores molecular properties and run metadata on each molecule; an empty SDF is empty (use JSON to retain empty-run metadata). RDKit structure exports are SVG/PNG. Charts export SVG/PNG and backend data CSV; interactive graph exports PNG. Missing numeric CSV fields are blank, SDF fields say `unavailable`, JSON fields are null.
+```bash
+cp .env.example .env
+docker compose up --build -d
+docker compose logs -f backend
+```
 
-## Verification
+On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
-```sh
-# From repository root, in the Python environment:
+Open [http://localhost:3000](http://localhost:3000). The included artifact resources are mounted into the backend. Restart the backend after replacing a resource:
+
+```bash
+docker compose restart backend
+```
+
+Generation results are stored in the Docker `results` volume. Avoid `docker compose down -v` unless intentionally deleting those results.
+
+### Environment Configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `ARTIFACT_DIR` | Model checkpoint and scientific resource directory |
+| `DATA_DIR` | Persistent generation job directory |
+| `TRAINING_HISTORY` | Optional original CSV or TensorBoard history file |
+| `DEVICE` | Inference device: `cpu`, `cuda` or `auto` |
+| `CORS_ORIGINS` | Allowed browser origins |
+| `OMP_NUM_THREADS` | CPU thread configuration |
+| `ROOT_PATH` | Backend root path for reverse proxy; default `/api` |
+| `BACKEND_URL` | Next.js server-side backend proxy destination |
+| `NEXT_PUBLIC_API_URL` | Public browser-side API URL, when needed |
+
+Use [.env.example](.env.example) as a starting point. Docker Compose reads the environment file; local development may require setting variables in the shell. Public frontend variables must never include secrets.
+
+### Production Deployment
+
+The repository includes Docker and Caddy configuration for a private research workspace. On a Docker-capable Linux host:
+
+1. Point the domain to the server and permit TCP 80/443 (and UDP 443 for HTTP/3). Keep the backend port 8000 private.
+2. Set `DOMAIN` and `CORS_ORIGINS=https://your-domain` in `.env`.
+3. Generate the research password hash interactively with `docker run --rm -it caddy:2.10.0-alpine caddy hash-password`. Configure `RESEARCH_USER` and `RESEARCH_PASSWORD_HASH` in `.env`; use single quotes around the hash so Compose preserves literal dollar signs.
+4. Start the production Compose profile:
+
+```bash
+docker compose --profile production up --build -d
+docker compose logs caddy backend
+```
+
+Configure authentication for the UI and API, use HTTPS, and keep the Python service private behind the reverse proxy. If hosting the frontend separately, configure the public API URL, backend ingress authentication and CORS. Static frontend hosting cannot run the Python inference service.
+
+The default CPU container does not acquire GPU support merely by setting `DEVICE=cuda`; a matching CUDA PyTorch runtime and NVIDIA container configuration are required. Benchmark model latency and memory requirements on your actual deployment hardware.
+
+## REST API
+
+Paths below are backend-relative. For browser requests using the Next.js proxy, prefix them with `/api`.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Operational health |
+| GET | `/readiness` | Inference readiness |
+| GET | `/model-status` | Checkpoint, device and resource status |
+| GET | `/definitions` | Scientific metric definitions |
+| POST | `/generate` | Create a generation job |
+| GET | `/jobs` | List saved jobs |
+| GET | `/jobs/{id}` | Job status and generated results |
+| POST | `/jobs/{id}/cancel` | Request cancellation |
+| DELETE | `/jobs/{id}` | Delete a saved job |
+| GET | `/jobs/{id}/analytics` | Molecular property and generation analytics |
+| GET | `/jobs/{id}/analytics.csv` | Download analytics CSV |
+| GET | `/jobs/{id}/molecules/{molecule_id}/structure` | Molecular SVG or PNG |
+| GET | `/jobs/{id}/export` | JSON, CSV or SDF results |
+| GET | `/training-history` | Original training metrics |
+| GET | `/training-history.csv` | Download training history CSV |
+
+The generation request accepts `count`, optional `seed`, `max_attempts`, `timeout_seconds` and `selection`. Submission returns a job ID for asynchronous status tracking. The backend limits attempts to 2,000, accepted outputs to 100 and duration to 300 seconds. Default generation settings are 12 accepted outputs, 500 attempts and 120 seconds.
+
+Cancellation and timeouts are cooperative between samples rather than forcibly interrupting an active scientific computation.
+
+## Testing and Reproducibility
+
+Run backend tests from the repository root in the configured Python environment:
+
+```bash
 python -m pytest backend/tests -q
-# pytest.ini configures the backend import path.
+```
+
+Check the frontend from its directory:
+
+```bash
 cd frontend
 npm run typecheck
 npm run build
 npm audit
 ```
 
-Tests use explicitly synthetic fixture molecules and temporary random weights only inside tests; none are displayed by the application. They verify extraction parity, graph mapping, fragments, missing data, counts, exports, request validation, cancellation, bounded attempts, time limits and history parsing. The supplied-checkpoint fixed-latent test skips explicitly until `GraphGAN_best.ckpt` is present. See `docs/VERIFICATION.md` for measured results and remaining limits.
+The project includes tests for graph conversion, metrics, API behavior, generation limits, exports, history parsing and fixed-latent checkpoint equivalence. Test-only fixture molecules and synthetic weights are not served as actual research results.
 
-`frontend/package-lock.json` locks frontend dependencies. `backend/requirements.lock` is a fully resolved Linux/Python 3.12 CPU lock used by Docker; `requirements.txt` lists the direct pins for local development. The Dockerfile installs the CPU PyTorch wheel from its official index before the remaining locked packages. The Linux lock was resolved but not executed on this Windows host.
+See [docs/VERIFICATION.md](docs/VERIFICATION.md) for existing verification evidence. The model artifacts are now included, but the verification report may describe the earlier missing-artifact state. Rerun checkpoint loading, fixed-latent tests and an actual seeded generation job before claiming current runtime validation or exact notebook parity.
 
-## Capacity
+## Research Limitations
 
-The supplied Docker resource configuration (2 CPU cores, backend 4 GiB memory cap) is an **initial deployment configuration, not a measured requirement**. No trained-checkpoint workload was available for throughput or peak-memory measurement. Frontend build and test measurements are documented separately. Start with a server providing enough memory for OS, frontend build, backend and Docker; measure real peak RSS/VRAM and latency with the actual checkpoint before sizing production.
+- The model generates small molecular graphs within its original nine-slot architecture.
+- Novelty is relative to the supplied reference strings, not proof that a structure is unknown to all chemical databases.
+- Validity, QED and other calculated properties do not establish clinical efficacy, safety, biological activity or synthesizability.
+- Original training curves can only be shown when authentic training logs are supplied.
+- CPU and GPU numerical equivalence, inference throughput and memory requirements depend on the actual runtime and hardware.
+- The application is a single shared research workspace with one active generation job and a limited saved-job history. It is not a multi-tenant production system.
+- Only share model checkpoints and scientific resources where redistribution is permitted; never publish private credentials or environment secrets.
 
-GPU is supported by the Python code when CUDA-capable PyTorch is installed. The default image is CPU-only and setting `DEVICE=cuda` alone will not add CUDA. For GPU deployment, build a matching PyTorch CUDA runtime image, install the same pinned Python dependencies, configure NVIDIA Container Toolkit/device reservations, and rerun fixed-latent tests on that device. GPU image build, VRAM requirements and cross-device numerical equivalence are unverified.
+## Documentation
+
+- [Model artifacts](artifacts/README.md) — format and loading instructions; its earlier missing-artifact status has been superseded by the current inventory above.
+- [Original notebook source](docs/notebook-code.txt)
+- [Notebook provenance](docs/provenance.json)
+- [Verification notes](docs/VERIFICATION.md)
+- [Training history instructions](logs/README.md)
+- [Frontend dependencies](frontend/package.json)
+- [Backend dependencies](backend/requirements.txt)
